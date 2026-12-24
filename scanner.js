@@ -6,11 +6,11 @@ wrap.id='myVipScanner';
 wrap.innerHTML=
 '<div style="position:fixed;inset:0;z-index:999997;pointer-events:none;border:3px solid transparent;border-image:linear-gradient(45deg,red,orange,yellow,green,cyan,blue,magenta) 1;box-shadow:inset 0 0 25px cyan"></div>'+
 '<div id="msPanel" style="position:fixed;top:80px;left:10px;z-index:999999;background:linear-gradient(#0b2a5b,#061a3a);color:#fff;padding:10px;border-radius:14px;font-family:Arial;width:215px;border:1px solid #33ccff;box-shadow:0 0 20px #0099ff">'+
-'<div id="msHead" style="cursor:move;text-align:center"><b>VIP PRO 💲</b> <span id="msMin" style="float:right;cursor:pointer;padding:0 6px">—</span><span id="msClose" style="float:right;cursor:pointer;padding:0 6px">✕</span><div style="font-size:10px;color:#9fd8ff">CHART PAIR SCANNER</div></div>'+
+'<div id="msHead" style="cursor:move;text-align:center"><b>VIP PRO 💲</b> <span id="msMin" style="float:right;cursor:pointer;padding:0 6px">—</span><span id="msClose" style="float:right;cursor:pointer;padding:0 6px">✕</span><div style="font-size:10px;color:#9fd8ff">QUOTEX BINARY SCANNER</div></div>'+
 '<div id="msBody" style="margin-top:8px;line-height:1.6;font-size:13px">Pair খুঁজছি...</div>'+
 '</div>';
 document.body.appendChild(wrap);
-var timer,min=false;
+var timer,min=false,busy=false;
 var panel=document.getElementById('msPanel'),body=document.getElementById('msBody');
 document.getElementById('msClose').onclick=function(){clearInterval(timer);wrap.remove();};
 document.getElementById('msMin').onclick=function(e){e.stopPropagation();min=!min;body.style.display=min?'none':'block';this.innerText=min?'+':'—';};
@@ -26,9 +26,9 @@ var best=null,bestScore=-1;
 var els=document.querySelectorAll('div,span,a,button');
 for(var i=0;i<els.length;i++){
 var el=els[i];
-if(el.children.length>2)continue;
+if(el.children.length>3)continue;
 var t=(el.innerText||'').trim();
-if(t.length>25)continue;
+if(t.length>30)continue;
 var m=t.match(pairRe);
 if(!m)continue;
 var r=el.getBoundingClientRect();
@@ -39,34 +39,49 @@ if(st.display==='none'||st.visibility==='hidden'||+st.opacity===0)continue;
 var score=0;
 if(r.top>innerHeight*0.55)score+=50;
 score+=parseFloat(st.fontSize)||0;
-if(t===m[0])score+=20;
-if(/OTC/i.test(t))score+=5;
 if(score>bestScore){bestScore=score;best={base:m[1],quote:m[2],name:m[1]+'/'+m[2],otc:/OTC/i.test(t)};}
 }
 return best;
 }
+function fetchT(url,ms){
+var c=new AbortController();
+var id=setTimeout(function(){c.abort();},ms);
+return fetch(url,{signal:c.signal}).then(function(r){clearTimeout(id);return r;});
+}
 async function getCandles(p){
 if(crypto[p.base]&&(p.quote==='USD'||p.quote==='USDT')){
-var r=await fetch('https://api.binance.com/api/v3/klines?symbol='+crypto[p.base]+'&interval=1m&limit=100');
+var r=await fetchT('https://api.binance.com/api/v3/klines?symbol='+crypto[p.base]+'&interval=1m&limit=100',6000);
 var d=await r.json();
 return d.map(function(c){return{o:+c[1],h:+c[2],l:+c[3],c:+c[4]};});
 }
 var sym=p.base+p.quote+'=X';
 var url='https://query1.finance.yahoo.com/v8/finance/chart/'+sym+'?interval=1m&range=1d';
-var r2=await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(url));
+var proxies=[
+'https://api.allorigins.win/raw?url='+encodeURIComponent(url),
+'https://api.codetabs.com/v1/proxy?quest='+encodeURIComponent(url)
+];
+var lastErr=null;
+for(var k=0;k<proxies.length;k++){
+try{
+var r2=await fetchT(proxies[k],6000);
 var j=await r2.json();
 var q=j.chart.result[0].indicators.quote[0],out=[];
 for(var i=0;i<q.close.length;i++){
 if(q.close[i]!=null)out.push({o:q.open[i],h:q.high[i],l:q.low[i],c:q.close[i]});
 }
-return out;
+if(out.length>10)return out;
+}catch(e){lastErr=e;}
+}
+throw lastErr||new Error('data nai');
 }
 async function scan(){
+if(busy)return;
 var p=detectPair();
-if(!p){body.innerHTML='চার্টের পেয়ার পাইনি।<br>পেয়ারটা খুলে আবার চালাও।';return;}
+if(!p){body.innerHTML='চার্টের পেয়ার পাইনি।';return;}
+busy=true;
+body.innerHTML='<b style="font-size:16px">'+p.name+'</b><br>Scanning...';
 try{
 var d=await getCandles(p);
-if(d.length<10)throw new Error('data nai');
 var h=d.map(x=>x.h),l=d.map(x=>x.l),cl=d.map(x=>x.c),o=d.map(x=>x.o);
 var price=cl[cl.length-1],highs=[],lows=[];
 for(var i=2;i<d.length-2;i++){
@@ -85,9 +100,12 @@ else if(cl[i2]>o[i2]){pattern='Bullish Candle';score+=15;}
 else if(cl[i2]<o[i2]){pattern='Bearish Candle';score-=15;}
 if((price-sup)/price*100<0.05)score+=25;
 if((res-price)/price*100<0.05)score-=25;
-var sig=score>=25?'<span style="color:#00ff88;font-size:20px">BUY 🟢</span>':score<=-25?'<span style="color:#ff5555;font-size:20px">SELL 🔴</span>':'<span style="font-size:20px">WAIT ⚪</span>';
-body.innerHTML='<b style="font-size:16px">'+p.name+(p.otc?' OTC':'')+'</b><br>'+sig+' Score: '+score+'<br>Price: '+price.toFixed(5)+'<br><span style="color:#f66">Resistance: '+res.toFixed(5)+'</span><br><span style="color:#6f9">Support: '+sup.toFixed(5)+'</span><br>Pattern: '+pattern+(p.otc?'<br><span style="color:#ffcc00;font-size:11px">⚠ OTC-র দাম Quotex বানায়, সিগন্যাল আসল মার্কেটের</span>':'');
-}catch(e){body.innerHTML='<b>'+p.name+'</b><br>Data আসছে না।<br><span style="font-size:11px">'+e.message+'</span><br><span style="font-size:11px;color:#ffcc00">BTC/USD খুলে টেস্ট করো, ওটার data সরাসরি আসে</span>';}
+var sig=score>=25?'<span style="color:#00ff88;font-size:22px">BUY 🟢⬆</span>':score<=-25?'<span style="color:#ff5555;font-size:22px">SELL 🔴⬇</span>':'<span style="font-size:22px">WAIT ⚪</span>';
+body.innerHTML='<b style="font-size:16px">'+p.name+(p.otc?' OTC':'')+'</b><br>'+sig+'<br>Score: '+score+' | Time: 1 min<br>Price: '+price.toFixed(5)+'<br><span style="color:#f66">Resistance: '+res.toFixed(5)+'</span><br><span style="color:#6f9">Support: '+sup.toFixed(5)+'</span><br>Pattern: '+pattern;
+}catch(e){
+body.innerHTML='<b>'+p.name+'</b><br>Data আসছে না, আবার চেষ্টা করছি...<br><span style="font-size:11px">'+e.message+'</span>';
 }
-scan();timer=setInterval(scan,8000);
+busy=false;
+}
+scan();timer=setInterval(scan,10000);
 })();
