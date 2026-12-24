@@ -19,10 +19,31 @@ head.addEventListener('touchstart',function(e){drag=true;dx=e.touches[0].clientX
 document.addEventListener('touchmove',function(e){if(drag){panel.style.left=(e.touches[0].clientX-dx)+'px';panel.style.top=(e.touches[0].clientY-dy)+'px';}});
 document.addEventListener('touchend',function(){drag=false;});
 var crypto={BTC:'BTCUSDT',ETH:'ETHUSDT',SOL:'SOLUSDT',XRP:'XRPUSDT',DOGE:'DOGEUSDT',BNB:'BNBUSDT',LTC:'LTCUSDT',ADA:'ADAUSDT'};
+var cur='BTC|ETH|SOL|XRP|DOGE|BNB|LTC|ADA|EUR|GBP|AUD|USD|JPY|CAD|CHF|NZD|BRL|INR|PKR|BDT|TRY|ZAR|MXN|ARS|COP|PHP|IDR|NGN|EGP|DZD|MAD|KES';
+var pairRe=new RegExp('\\b('+cur+')\\s*\\/\\s*('+cur+'|USDT)\\b');
 function detectPair(){
-var t=document.body.innerText||'';
-var m=t.match(/\b(BTC|ETH|SOL|XRP|DOGE|BNB|LTC|ADA|EUR|GBP|AUD|USD|JPY|CAD|CHF|NZD)\s*\/\s*(USD|EUR|GBP|AUD|JPY|CAD|CHF|NZD|USDT)\b/);
-return m?{base:m[1],quote:m[2],name:m[1]+'/'+m[2],otc:/OTC/i.test(t.slice(m.index,m.index+30))}:null;
+var best=null,bestScore=-1;
+var els=document.querySelectorAll('div,span,a,button');
+for(var i=0;i<els.length;i++){
+var el=els[i];
+if(el.children.length>2)continue;
+var t=(el.innerText||'').trim();
+if(t.length>25)continue;
+var m=t.match(pairRe);
+if(!m)continue;
+var r=el.getBoundingClientRect();
+if(r.width<30||r.height<10)continue;
+if(r.bottom<0||r.top>innerHeight||r.right<0||r.left>innerWidth)continue;
+var st=getComputedStyle(el);
+if(st.display==='none'||st.visibility==='hidden'||+st.opacity===0)continue;
+var score=0;
+if(r.top>innerHeight*0.55)score+=50;
+score+=parseFloat(st.fontSize)||0;
+if(t===m[0])score+=20;
+if(/OTC/i.test(t))score+=5;
+if(score>bestScore){bestScore=score;best={base:m[1],quote:m[2],name:m[1]+'/'+m[2],otc:/OTC/i.test(t)};}
+}
+return best;
 }
 async function getCandles(p){
 if(crypto[p.base]&&(p.quote==='USD'||p.quote==='USDT')){
@@ -31,7 +52,8 @@ var d=await r.json();
 return d.map(function(c){return{o:+c[1],h:+c[2],l:+c[3],c:+c[4]};});
 }
 var sym=p.base+p.quote+'=X';
-var r2=await fetch('https://query1.finance.yahoo.com/v8/finance/chart/'+sym+'?interval=1m&range=1d');
+var url='https://query1.finance.yahoo.com/v8/finance/chart/'+sym+'?interval=1m&range=1d';
+var r2=await fetch('https://api.allorigins.win/raw?url='+encodeURIComponent(url));
 var j=await r2.json();
 var q=j.chart.result[0].indicators.quote[0],out=[];
 for(var i=0;i<q.close.length;i++){
@@ -65,7 +87,7 @@ if((price-sup)/price*100<0.05)score+=25;
 if((res-price)/price*100<0.05)score-=25;
 var sig=score>=25?'<span style="color:#00ff88;font-size:20px">BUY 🟢</span>':score<=-25?'<span style="color:#ff5555;font-size:20px">SELL 🔴</span>':'<span style="font-size:20px">WAIT ⚪</span>';
 body.innerHTML='<b style="font-size:16px">'+p.name+(p.otc?' OTC':'')+'</b><br>'+sig+' Score: '+score+'<br>Price: '+price.toFixed(5)+'<br><span style="color:#f66">Resistance: '+res.toFixed(5)+'</span><br><span style="color:#6f9">Support: '+sup.toFixed(5)+'</span><br>Pattern: '+pattern+(p.otc?'<br><span style="color:#ffcc00;font-size:11px">⚠ OTC-র দাম Quotex বানায়, সিগন্যাল আসল মার্কেটের</span>':'');
-}catch(e){body.innerHTML='<b>'+p.name+'</b><br>Data আসছে না।<br><span style="font-size:11px">'+e.message+'</span>';}
+}catch(e){body.innerHTML='<b>'+p.name+'</b><br>Data আসছে না।<br><span style="font-size:11px">'+e.message+'</span><br><span style="font-size:11px;color:#ffcc00">BTC/USD খুলে টেস্ট করো, ওটার data সরাসরি আসে</span>';}
 }
-scan();timer=setInterval(scan,5000);
+scan();timer=setInterval(scan,8000);
 })();
