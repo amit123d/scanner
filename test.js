@@ -1,30 +1,43 @@
 (function(){
 if(document.getElementById('qtest'))return;
 const box=document.createElement('div');box.id='qtest';
-box.style.cssText='position:fixed;top:60px;left:8px;width:250px;z-index:999999;background:rgba(0,0,20,.95);color:#d7ffe0;border:2px solid #00ccff;border-radius:12px;font:12px Arial;padding:8px;box-shadow:0 0 15px #00ccff;touch-action:none';
-box.innerHTML='<div id="qtHead" style="display:flex;justify-content:space-between;cursor:move"><b style="color:#ffe600">DISPLAY SCAN TEST 👁️</b><button id="qtX">✕</button></div><div id="qtBody" style="line-height:1.5;word-break:break-all"></div>';
+box.style.cssText='position:fixed;top:60px;left:8px;width:180px;z-index:999999;background:rgba(0,0,20,.95);color:#d7ffe0;border:2px solid #00ccff;border-radius:10px;font:11px Arial;padding:7px;box-shadow:0 0 12px #00ccff;touch-action:none';
+box.innerHTML='<div id="qtHead" style="display:flex;justify-content:space-between;cursor:move"><b style="color:#ffe600">SCAN TEST 4 👁️</b><button id="qtX">✕</button></div><div id="qtBody" style="line-height:1.6"></div><div style="margin-top:4px">দাম লেখো:<br><input id="qtPrice" type="number" step="any" placeholder="173.289" style="width:95px;font-size:13px;padding:3px"> <button id="qtGo" style="font-size:12px;padding:3px 7px">হিসাব</button></div><div id="qtOut" style="margin-top:4px;line-height:1.6;color:#ffe600"></div>';
 document.body.appendChild(box);
-const $=id=>document.getElementById(id);
-$('qtX').onclick=()=>{box.remove();clearInterval(t);};
-let drag=null;
-$('qtHead').addEventListener('pointerdown',e=>{drag={x:e.clientX-box.offsetLeft,y:e.clientY-box.offsetTop};});
-addEventListener('pointermove',e=>{if(drag){box.style.left=(e.clientX-drag.x)+'px';box.style.top=(e.clientY-drag.y)+'px';}});
-addEventListener('pointerup',()=>drag=null);
+document.getElementById('qtX').onclick=()=>box.remove();
+let head=document.getElementById('qtHead'),drag=false,dx,dy;
+function start(e){let p=e.touches?e.touches[0]:e;drag=true;dx=p.clientX-box.offsetLeft;dy=p.clientY-box.offsetTop;}
+function move(e){if(!drag)return;let p=e.touches?e.touches[0]:e;box.style.left=(p.clientX-dx)+'px';box.style.top=(p.clientY-dy)+'px';}
+function end(){drag=false;}
+head.addEventListener('touchstart',start);head.addEventListener('mousedown',start);
+document.addEventListener('touchmove',move);document.addEventListener('mousemove',move);
+document.addEventListener('touchend',end);document.addEventListener('mouseup',end);
 function scan(){
-let text=document.body.innerText||'';
-let pairs=[...new Set(text.toUpperCase().match(/[A-Z]{3}\/[A-Z]{3}/g)||[])];
-let times=[...new Set(text.match(/\b\d{1,2}:\d{2}(:\d{2})?\b/g)||[])];
-let prices=text.match(/\b\d+\.\d{3,5}\b/g)||[];
-let freq={};prices.forEach(p=>freq[p]=(freq[p]||0)+1);
-let topPrices=Object.keys(freq).sort((a,b)=>freq[b]-freq[a]).slice(0,8);
-let percents=[...new Set(text.match(/\d+(\.\d+)?%/g)||[])].slice(0,6);
-$('qtBody').innerHTML=
-'Title: '+document.title+'<br>'+
-'Pair পেলো: <b style="color:#7df9ff">'+(pairs.join(', ')||'নাই')+'</b><br>'+
-'Time পেলো: <b style="color:#ffe600">'+(times.join(', ')||'নাই')+'</b><br>'+
-'Price পেলো: <b style="color:#00ff88">'+(topPrices.join(', ')||'নাই')+'</b><br>'+
-'Payout %: '+(percents.join(', ')||'নাই')+'<br>'+
-'মোট লেখা: '+text.length+' অক্ষর';
+let t=document.body.textContent||'';
+let pair=(t.match(/[A-Z]{3}\/[A-Z]{3}(?: \(OTC\))?/)||['পাওয়া যায়নি'])[0];
+let pay=(t.match(/\b(8\d|9\d|100)%/)||['','নাই'])[1];
+let time=(t.match(/\b\d{2}:\d{2}:\d{2}\b/g)||[]).sort().slice(-1)[0]||'নাই';
+let canv=document.querySelectorAll('canvas').length;
+let fractal=/FRACTAL/i.test(t)?'আছে ✅':'নাই ❌';
+document.getElementById('qtBody').innerHTML=
+'Pair: <b>'+pair+'</b><br>'+
+'Payout: <b>'+pay+'%</b> '+(+pay>=90?'✅':'❌')+'<br>'+
+'টাইম: <b>'+time+'</b><br>'+
+'FRACTAL: <b>'+fractal+'</b><br>'+
+'Canvas: <b>'+canv+'টা</b>';
 }
-scan();let t=setInterval(scan,500);
+scan();setInterval(scan,1000);
+document.getElementById('qtGo').onclick=function(){
+let p=parseFloat(document.getElementById('qtPrice').value);
+let out=document.getElementById('qtOut');
+if(isNaN(p)){out.innerHTML='আগে দাম লেখো';return;}
+let step=p>500?2:p>50?0.1:p>5?0.01:0.001;
+let round=Math.round(p/step)*step;
+let dec=step<0.01?5:step<1?3:2;
+let diff=p-round;
+out.innerHTML='Round: <b>'+round.toFixed(dec)+'</b><br>'+
+'দাম: <b>'+(diff>0?'উপরে ⬆️':diff<0?'নিচে ⬇️':'গায়ে')+'</b><br>'+
+'দূরত্ব: <b>'+Math.abs(diff).toFixed(dec)+'</b><br>'+
+(Math.abs(diff)<=step*0.15?'✅ কাছে আছে':'❌ দূরে');
+};
 })();
